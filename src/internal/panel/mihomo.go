@@ -101,23 +101,18 @@ type mihomoConnection struct {
 	Metadata connectionMetadata `json:"metadata"`
 	Upload   uint64             `json:"upload"`
 	Download uint64             `json:"download"`
-	Start    time.Time          `json:"start"`
 	Chains   []string           `json:"chains"`
 	Rule     string             `json:"rule"`
 	Payload  string             `json:"rulePayload"`
 }
 
 type connectionMetadata struct {
-	Network         string `json:"network"`
-	Type            string `json:"type"`
-	SourceIP        string `json:"sourceIP"`
-	DestinationIP   string `json:"destinationIP"`
-	SourcePort      string `json:"sourcePort"`
-	DestinationPort string `json:"destinationPort"`
-	Host            string `json:"host"`
-	SniffHost       string `json:"sniffHost"`
-	Process         string `json:"process"`
-	ProcessPath     string `json:"processPath"`
+	SourceIP      string `json:"sourceIP"`
+	DestinationIP string `json:"destinationIP"`
+	Host          string `json:"host"`
+	SniffHost     string `json:"sniffHost"`
+	Process       string `json:"process"`
+	ProcessPath   string `json:"processPath"`
 }
 
 type trackedConnection struct {

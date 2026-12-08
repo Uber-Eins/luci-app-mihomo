@@ -52,12 +52,6 @@ msgstr "运行中 · 控制器不可用"
 msgid "Stopped"
 msgstr "已停止"
 
-msgid "Download speed"
-msgstr "下载速度"
-
-msgid "Upload speed"
-msgstr "上传速度"
-
 msgid "Active connections"
 msgstr "活动连接"
 
@@ -69,9 +63,6 @@ msgstr "已下载"
 
 msgid "Uploaded"
 msgstr "已上传"
-
-msgid "Traffic history"
-msgstr "流量历史"
 
 msgid "Real-time traffic"
 msgstr "实时流量"
@@ -103,18 +94,6 @@ msgstr "最近 7 天"
 msgid "Last 30 days"
 msgstr "最近 30 天"
 
-msgid "Public IP"
-msgstr "公网 IP"
-
-msgid "Requested only when you press the button, through the configured Mihomo proxy."
-msgstr "仅在您点击按钮时请求，并通过当前配置的 Mihomo 代理访问。"
-
-msgid "Not requested"
-msgstr "尚未请求"
-
-msgid "Check public IP"
-msgstr "查询公网 IP"
-
 msgid "Network information"
 msgstr "网络信息"
 
@@ -139,12 +118,6 @@ msgstr "隐藏"
 msgid "Reveal"
 msgstr "显示"
 
-msgid "Live topology"
-msgstr "实时拓扑"
-
-msgid "Up to 25 busiest active connections"
-msgstr "最多显示 25 个流量最高的活动连接"
-
 msgid "Historical usage"
 msgstr "历史用量"
 
@@ -165,9 +138,6 @@ msgstr "代理组"
 
 msgid "Rule"
 msgstr "规则"
-
-msgid "Proxy providers"
-msgstr "代理提供者"
 
 msgid "Rule hits"
 msgstr "规则命中"
@@ -192,6 +162,9 @@ msgstr "统计存储"
 
 msgid "Clear history"
 msgstr "清空历史"
+
+msgid "Daily connection aggregates are stored locally."
+msgstr "每日连接汇总数据存储在本地。"
 
 msgid "Mihomo configuration"
 msgstr "Mihomo 配置"
@@ -275,9 +248,6 @@ msgstr "没有匹配的日志。"
 
 msgid "Spaces: %d"
 msgstr "空格：%d"
-
-msgid "Read-only"
-msgstr "只读"
 
 msgid "No problems"
 msgstr "无问题"

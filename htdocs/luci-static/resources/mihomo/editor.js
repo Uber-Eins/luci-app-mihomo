@@ -618,7 +618,7 @@ function lineRange(value, start, end) {
 
 const Editor = L.Class.extend({
 	__init__: function(options) {
-		this.options = Object.assign({ value: '', readonly: false, height: 480, label: '', lint: true }, options || {});
+		this.options = Object.assign({ value: '', height: 480, label: '', lint: true }, options || {});
 		this.cache = new Map();
 		this.problems = [];
 		this.lineStarts = [ 0 ];
@@ -633,7 +633,6 @@ const Editor = L.Class.extend({
 	},
 
 	build: function() {
-		const readonly = !!this.options.readonly;
 		this.textarea = E('textarea', {
 			'class': 'mihomo-code-input mihomo-code-text',
 			'spellcheck': 'false',
@@ -644,8 +643,6 @@ const Editor = L.Class.extend({
 			'aria-label': this.options.label || 'YAML',
 			'style': 'height:' + Number(this.options.height) + 'px'
 		});
-		if (readonly)
-			this.textarea.setAttribute('readonly', 'readonly');
 		this.code = E('code', { 'class': 'mihomo-code-text' });
 		this.cursorLine = E('div', { 'class': 'mihomo-code-cursorline', 'aria-hidden': 'true' });
 		this.gutterInner = E('div', { 'class': 'mihomo-code-gutter-inner' });
@@ -658,9 +655,7 @@ const Editor = L.Class.extend({
 			E('span', { 'class': 'mihomo-code-status-item' }, [ _('Spaces: %d').format(INDENT) ]),
 			E('span', { 'class': 'mihomo-code-status-item' }, [ 'YAML' ])
 		];
-		if (readonly)
-			statusRight.unshift(E('span', { 'class': 'mihomo-code-status-item' }, [ _('Read-only') ]));
-		this.root = E('div', { 'class': 'mihomo-code' + (readonly ? ' readonly' : '') }, [
+		this.root = E('div', { 'class': 'mihomo-code' }, [
 			E('div', { 'class': 'mihomo-code-main' }, [
 				this.gutter,
 				E('div', { 'class': 'mihomo-code-body' }, [
@@ -684,8 +679,7 @@ const Editor = L.Class.extend({
 			if (document.activeElement === this.textarea)
 				this.updateCursor();
 		}, this));
-		if (!readonly)
-			this.textarea.addEventListener('keydown', L.bind(this.handleKey, this));
+		this.textarea.addEventListener('keydown', L.bind(this.handleKey, this));
 		this.problemLabel.addEventListener('click', L.bind(function() {
 			if (this.problems.length)
 				this.problemList.style.display = this.problemList.style.display === 'none' ? '' : 'none';
@@ -702,10 +696,6 @@ const Editor = L.Class.extend({
 		this.textarea.scrollTop = 0;
 		this.textarea.scrollLeft = 0;
 		this.render();
-	},
-
-	focus: function() {
-		this.textarea.focus();
 	},
 
 	schedule: function() {
@@ -754,7 +744,7 @@ const Editor = L.Class.extend({
 		this.lineStarts = starts;
 		this.lineStates = states;
 		this.lineCount = lines.length;
-		this.problems = (this.highlighting && this.options.lint && !this.options.readonly) ? lintDocument(infos, state) : [];
+		this.problems = (this.highlighting && this.options.lint) ? lintDocument(infos, state) : [];
 		const errorLines = {};
 		this.problems.forEach(function(problem) { errorLines[problem.line] = true; });
 		for (let i = 0; i < html.length; i++)
@@ -788,7 +778,7 @@ const Editor = L.Class.extend({
 			this.problemList.style.display = 'none';
 			return;
 		}
-		if (this.options.readonly || !this.options.lint) {
+		if (!this.options.lint) {
 			this.problemLabel.textContent = '';
 			this.problemList.style.display = 'none';
 			return;
@@ -820,12 +810,6 @@ const Editor = L.Class.extend({
 		const metrics = this.metrics();
 		if (metrics)
 			this.textarea.scrollTop = Math.max(0, line * metrics.lineHeight - this.textarea.clientHeight / 2);
-		this.updateCursor();
-	},
-
-	/* Re-syncs overlay positions, e.g. after the editor becomes visible. */
-	refresh: function() {
-		this.syncScroll();
 		this.updateCursor();
 	},
 
@@ -1106,25 +1090,5 @@ const Editor = L.Class.extend({
 return L.Class.extend({
 	create: function(options) {
 		return new Editor(options);
-	},
-
-	scanLine: scanLine,
-	lintDocument: lintDocument,
-	indentAfter: indentAfter,
-	INDENT: INDENT,
-
-	/* Convenience for tests: tokenizes a whole document. */
-	analyze: function(text) {
-		const lines = String(text).split('\n');
-		const infos = [];
-		const html = [];
-		let state = INITIAL_STATE;
-		lines.forEach(function(line) {
-			const entry = scanLine(line, state);
-			infos.push(entry.info);
-			html.push(entry.html);
-			state = entry.state;
-		});
-		return { infos: infos, html: html, problems: lintDocument(infos, state), state: state };
 	}
 });

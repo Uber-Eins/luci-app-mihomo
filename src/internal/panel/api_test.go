@@ -269,11 +269,81 @@ func TestConfigurationAPIAdoptsExistingConfigAndEnablesUnixController(t *testing
 	}
 }
 
-func TestOverrideEndpointsAreRemoved(t *testing.T) {
+func TestConfigurationAPIPreservesEmojiAndUnicodeWhenEnforcingSocket(t *testing.T) {
+	// 1. Existing config without external-controller-unix must keep literal emoji on reconcile.
+	legacy := "mixed-port: 7890\n# 节点配置\nproxy-groups:\n  - name: 🚀 节点选择\n    proxies:\n      - 🇭🇰 香港\n      - 🇯🇵 日本\n"
+	fixture := newAPIFixture(t, func(opts *panel.Options, _ *fakeService) {
+		if err := os.WriteFile(opts.ConfigFile, []byte(legacy), 0o600); err != nil {
+			t.Fatalf("seed emoji configuration: %v", err)
+		}
+	})
+	_, getEnvelope := fixture.request(http.MethodPost, "/api/config/get", map[string]interface{}{})
+	got := fmt.Sprint(dataObject(t, getEnvelope)["content"])
+	for _, want := range []string{"🚀 节点选择", "🇭🇰 香港", "🇯🇵 日本", "# 节点配置", "external-controller-unix: /run/mihomo/mihomo.sock"} {
+		if !strings.Contains(got, want) {
+			t.Fatalf("reconciled config missing %q:\n%s", want, got)
+		}
+	}
+	if strings.Contains(got, `\U000`) || strings.Contains(got, `\u`) {
+		t.Fatalf("reconciled config escaped Unicode characters:\n%s", got)
+	}
+
+	// 2. Applying config with wrong external-controller-unix must replace only that line.
+	rev := dataObject(t, getEnvelope)["revision"]
+	wrongSocket := "mixed-port: 7890\nexternal-controller-unix: /tmp/untrusted.sock\nproxy-groups:\n  - name: 🚀 节点选择\n    proxies:\n      - 🇭🇰 香港\n"
+	status, applyEnvelope := fixture.request(http.MethodPost, "/api/config/apply", map[string]interface{}{
+		"content": wrongSocket, "revision": rev,
+	})
+	if status != http.StatusOK {
+		t.Fatalf("apply emoji config failed: status=%d body=%#v", status, applyEnvelope)
+	}
+	onDisk, _ := os.ReadFile(fixture.opts.ConfigFile)
+	if !strings.Contains(string(onDisk), "🚀 节点选择") || !strings.Contains(string(onDisk), "🇭🇰 香港") || strings.Contains(string(onDisk), `\U000`) {
+		t.Fatalf("applied config escaped or dropped emoji:\n%s", onDisk)
+	}
+	if !strings.Contains(string(onDisk), "external-controller-unix: /run/mihomo/mihomo.sock") || strings.Contains(string(onDisk), "/tmp/untrusted.sock") {
+		t.Fatalf("applied config did not enforce controller socket:\n%s", onDisk)
+	}
+
+	// 3. Duplicate controller keys with emoji must collapse cleanly without escaping Unicode.
+	rev2 := dataObject(t, applyEnvelope)["revision"]
+	dupSocket := "mixed-port: 7890\nexternal-controller-unix: /tmp/first.sock\nproxy-groups:\n  - name: 🇯🇵 日本\nexternal-controller-unix: /tmp/second.sock\n"
+	status, dupEnvelope := fixture.request(http.MethodPost, "/api/config/apply", map[string]interface{}{
+		"content": dupSocket, "revision": rev2,
+	})
+	if status != http.StatusOK {
+		t.Fatalf("apply duplicate-socket emoji config failed: status=%d body=%#v", status, dupEnvelope)
+	}
+	onDiskDup, _ := os.ReadFile(fixture.opts.ConfigFile)
+	if strings.Count(string(onDiskDup), "external-controller-unix:") != 1 || !strings.Contains(string(onDiskDup), "🇯🇵 日本") || strings.Contains(string(onDiskDup), `\U000`) {
+		t.Fatalf("duplicate socket patch corrupted emoji or controller key:\n%s", onDiskDup)
+	}
+
+	// 4. Unpatchable flow-style root mapping missing the socket must be rejected instead of re-encoding.
+	rev3 := dataObject(t, dupEnvelope)["revision"]
+	status, flowErr := fixture.request(http.MethodPost, "/api/config/apply", map[string]interface{}{
+		"content": "{mixed-port: 7890}\n", "revision": rev3,
+	})
+	if status != http.StatusUnprocessableEntity || errorCode(t, flowErr) != "invalid_yaml" {
+		t.Fatalf("expected unpatchable flow-style config to be rejected with 422 invalid_yaml, got status=%d body=%#v", status, flowErr)
+	}
+}
+
+func TestRemovedEndpointsReturnNotFound(t *testing.T) {
 	fixture := newAPIFixture(t, nil)
-	status, envelope := fixture.request(http.MethodPost, "/api/overrides/get", map[string]interface{}{})
-	if status != http.StatusNotFound || errorCode(t, envelope) != "not_found" {
-		t.Fatalf("expected removed override endpoint to return 404 not_found, got status=%d body=%#v", status, envelope)
+	for _, endpoint := range []struct {
+		method string
+		path   string
+		body   interface{}
+	}{
+		{http.MethodPost, "/api/overrides/get", map[string]interface{}{}},
+		{http.MethodGet, "/api/health", nil},
+		{http.MethodGet, "/api/status", nil},
+	} {
+		status, envelope := fixture.request(endpoint.method, endpoint.path, endpoint.body)
+		if status != http.StatusNotFound || errorCode(t, envelope) != "not_found" {
+			t.Fatalf("expected removed endpoint %s %s to return 404 not_found, got status=%d body=%#v", endpoint.method, endpoint.path, status, envelope)
+		}
 	}
 }
 
@@ -388,8 +458,6 @@ func TestOverviewRealtimeRulesAndLogsAPIsPersistUserHistoryAcrossRestart(t *test
 			_, _ = io.WriteString(response, `{"version":"test-mihomo"}`)
 		case "/rules":
 			_, _ = io.WriteString(response, `{"rules":[{"type":"RuleSet","payload":"REJECT-domain","proxy":"REJECT","extra":{"hitCount":9428}}]}`)
-		case "/providers/proxies":
-			_, _ = io.WriteString(response, `{"providers":{}}`)
 		case "/traffic":
 			_, _ = io.WriteString(response, `{"up":1024,"down":2048,"upTotal":51200,"downTotal":102400}`+"\n")
 		case "/memory":
@@ -500,10 +568,9 @@ func TestOverviewRealtimeRulesAndLogsAPIsPersistUserHistoryAcrossRestart(t *test
 	if len(aggregates) == 0 || !strings.Contains(fmt.Sprint(aggregates[0]), "example.org") {
 		t.Fatalf("connection history did not survive restart: %#v", persisted)
 	}
-	_, pointsEnvelope := restartedFixture.request(http.MethodGet, "/api/history?range=1h", nil)
-	points := dataObject(t, pointsEnvelope)["points"].([]interface{})
-	if len(points) == 0 {
-		t.Fatal("minute history did not survive restart")
+	status, missingDimension := restartedFixture.request(http.MethodGet, "/api/history?range=1h", nil)
+	if status != http.StatusBadRequest || errorCode(t, missingDimension) != "invalid_dimension" {
+		t.Fatalf("expected /api/history without dimension to return 400 invalid_dimension, got status=%d body=%#v", status, missingDimension)
 	}
 	if headers := unexpectedAuthorization.Load(); headers != 0 {
 		t.Fatalf("Mihomo Unix socket requests sent an inapplicable Authorization header %d times", headers)

@@ -187,7 +187,7 @@ return view.extend({
 				]),
 				E('section', { 'class': 'mihomo-card full' }, [
 					E('div', { 'class': 'mihomo-card-head' }, [
-						E('div', {}, [ E('h3', {}, [ _('Statistics storage') ]), E('div', { 'class': 'mihomo-muted' }, [ _('Minute samples and daily connection aggregates are stored locally.') ]) ]),
+						E('div', {}, [ E('h3', {}, [ _('Statistics storage') ]), E('div', { 'class': 'mihomo-muted' }, [ _('Daily connection aggregates are stored locally.') ]) ]),
 						E('button', { 'class': 'cbi-button cbi-button-negative', 'type': 'button', 'click': L.bind(this.clearHistory, this) }, [ _('Clear history') ])
 					])
 				])

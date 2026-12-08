@@ -138,8 +138,6 @@ func (app *App) Close() error {
 
 func (app *App) Handler() http.Handler {
 	mux := http.NewServeMux()
-	mux.HandleFunc("/api/health", app.handle(http.MethodGet, app.health))
-	mux.HandleFunc("/api/status", app.handle(http.MethodGet, app.status))
 	mux.HandleFunc("/api/overview", app.handle(http.MethodGet, app.overview))
 	mux.HandleFunc("/api/realtime", app.handle(http.MethodGet, app.realtime))
 	mux.HandleFunc("/api/rules", app.handle(http.MethodGet, app.rules))
@@ -223,25 +221,6 @@ func decodeBody(response http.ResponseWriter, request *http.Request, target inte
 	return nil
 }
 
-func (app *App) health(_ http.ResponseWriter, request *http.Request) (interface{}, error) {
-	if err := app.opts.HealthCheck(request.Context()); err != nil {
-		return nil, apiError(503, "mihomo_unavailable", "Mihomo controller is unavailable", err.Error())
-	}
-	return map[string]interface{}{"healthy": true}, nil
-}
-
-func (app *App) status(_ http.ResponseWriter, request *http.Request) (interface{}, error) {
-	running, err := app.service.Running(request.Context())
-	if err != nil {
-		return nil, apiError(502, "service_state_failed", "Could not determine Mihomo service state", err.Error())
-	}
-	state := app.collector.Overview()
-	return map[string]interface{}{
-		"running": running, "controllerConnected": state.Connected, "controllerSocket": defaultControllerSocket,
-		"version": state.Version, "lastError": state.LastError, "lastUpdate": state.LastUpdate,
-	}, nil
-}
-
 func (app *App) overview(_ http.ResponseWriter, request *http.Request) (interface{}, error) {
 	running, err := app.service.Running(request.Context())
 	if err != nil {
@@ -268,24 +247,17 @@ func (app *App) rules(_ http.ResponseWriter, request *http.Request) (interface{}
 }
 
 func (app *App) history(_ http.ResponseWriter, request *http.Request) (interface{}, error) {
-	since, resolution, err := historyRange(request.URL.Query().Get("range"))
+	since, err := historyRange(request.URL.Query().Get("range"))
 	if err != nil {
 		return nil, err
 	}
 	dimension := request.URL.Query().Get("dimension")
 	limit, _ := strconv.Atoi(request.URL.Query().Get("limit"))
-	if dimension != "" {
-		aggregates, err := app.stats.Aggregates(since, dimension, limit)
-		if err != nil {
-			return nil, err
-		}
-		return map[string]interface{}{"dimension": dimension, "aggregates": aggregates}, nil
-	}
-	points, err := app.stats.History(since)
+	aggregates, err := app.stats.Aggregates(since, dimension, limit)
 	if err != nil {
 		return nil, err
 	}
-	return map[string]interface{}{"points": downsample(points, resolution), "resolutionSeconds": int64(resolution.Seconds())}, nil
+	return map[string]interface{}{"dimension": dimension, "aggregates": aggregates}, nil
 }
 
 func (app *App) queryLogs(_ http.ResponseWriter, request *http.Request) (interface{}, error) {
@@ -352,57 +324,20 @@ func (app *App) clearHistory(_ http.ResponseWriter, _ *http.Request) (interface{
 	return map[string]interface{}{"cleared": true}, nil
 }
 
-func historyRange(value string) (time.Time, time.Duration, error) {
+func historyRange(value string) (time.Time, error) {
 	now := time.Now()
 	switch value {
 	case "", "1h":
-		return now.Add(-time.Hour), time.Minute, nil
+		return now.Add(-time.Hour), nil
 	case "24h":
-		return now.Add(-24 * time.Hour), 5 * time.Minute, nil
+		return now.Add(-24 * time.Hour), nil
 	case "7d":
-		return now.Add(-7 * 24 * time.Hour), 30 * time.Minute, nil
+		return now.Add(-7 * 24 * time.Hour), nil
 	case "30d":
-		return now.Add(-30 * 24 * time.Hour), time.Hour, nil
+		return now.Add(-30 * 24 * time.Hour), nil
 	default:
-		return time.Time{}, 0, apiError(400, "invalid_range", "Range must be 1h, 24h, 7d, or 30d", nil)
+		return time.Time{}, apiError(400, "invalid_range", "Range must be 1h, 24h, 7d, or 30d", nil)
 	}
-}
-
-func downsample(points []HistoryPoint, resolution time.Duration) []HistoryPoint {
-	if len(points) == 0 {
-		return []HistoryPoint{}
-	}
-	type bucket struct {
-		point HistoryPoint
-		count float64
-	}
-	buckets := make(map[int64]*bucket)
-	order := make([]int64, 0)
-	seconds := int64(resolution.Seconds())
-	for _, point := range points {
-		key := point.Timestamp - point.Timestamp%seconds
-		value := buckets[key]
-		if value == nil {
-			value = &bucket{point: HistoryPoint{Timestamp: key}}
-			buckets[key] = value
-			order = append(order, key)
-		}
-		value.point.Upload += point.Upload
-		value.point.Download += point.Download
-		value.point.Memory += point.Memory
-		value.point.Connections += point.Connections
-		value.count++
-	}
-	result := make([]HistoryPoint, 0, len(order))
-	for _, key := range order {
-		value := buckets[key]
-		value.point.Upload /= value.count
-		value.point.Download /= value.count
-		value.point.Memory /= value.count
-		value.point.Connections /= value.count
-		result = append(result, value.point)
-	}
-	return result
 }
 
 func proxyPortFromYAML(content string) (int, error) {

@@ -58,9 +58,6 @@ msgstr ""
 msgid "Revision: "
 msgstr ""
 
-msgid "Traffic history"
-msgstr ""
-
 msgid "Real-time traffic"
 msgstr ""
 
@@ -79,13 +76,7 @@ msgstr ""
 msgid "Waiting for real-time traffic"
 msgstr ""
 
-msgid "Live topology"
-msgstr ""
-
 msgid "Historical usage"
-msgstr ""
-
-msgid "Proxy providers"
 msgstr ""
 
 msgid "Rule hits"
@@ -109,12 +100,6 @@ msgstr ""
 msgid "Active connections"
 msgstr ""
 
-msgid "Public IP"
-msgstr ""
-
-msgid "Check public IP"
-msgstr ""
-
 msgid "Network information"
 msgstr ""
 
@@ -136,13 +121,13 @@ msgstr ""
 msgid "Clear history"
 msgstr ""
 
+msgid "Daily connection aggregates are stored locally."
+msgstr ""
+
 msgid "Clear view"
 msgstr ""
 
 msgid "Spaces: %d"
-msgstr ""
-
-msgid "Read-only"
 msgstr ""
 
 msgid "No problems"

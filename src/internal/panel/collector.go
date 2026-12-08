@@ -3,7 +3,6 @@ package panel
 import (
 	"context"
 	"encoding/json"
-	"fmt"
 	"sort"
 	"sync"
 	"time"
@@ -136,10 +135,7 @@ func (collector *Collector) trafficLoop(ctx context.Context) {
 			collector.state.DownloadSpeed = float64(payload.Down)
 			collector.state.UploadTotal = payload.UpTotal
 			collector.state.DownloadTotal = payload.DownTotal
-			memory := collector.state.Memory
-			active := collector.state.Active
 			collector.mu.Unlock()
-			collector.stats.RecordSample(now, float64(payload.Up), float64(payload.Down), float64(memory), active)
 		})
 		if ctx.Err() != nil {
 			return
@@ -260,8 +256,7 @@ func (collector *Collector) memoryLoop(ctx context.Context) {
 		received := false
 		err := collector.client.streamJSON(ctx, "/memory", func(raw json.RawMessage) {
 			var payload struct {
-				InUse   uint64 `json:"inuse"`
-				OSLimit uint64 `json:"oslimit"`
+				InUse uint64 `json:"inuse"`
 			}
 			if json.Unmarshal(raw, &payload) == nil {
 				received = true
@@ -349,17 +344,4 @@ func waitBackoff(ctx context.Context, duration time.Duration) bool {
 	case <-time.After(duration):
 		return true
 	}
-}
-
-func (collector *Collector) Health(ctx context.Context) error {
-	var response struct {
-		Version string `json:"version"`
-	}
-	if err := collector.client.getJSON(ctx, "/version", &response); err != nil {
-		return err
-	}
-	if response.Version == "" {
-		return fmt.Errorf("Mihomo returned an empty version")
-	}
-	return nil
 }

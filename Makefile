@@ -18,11 +18,6 @@ LUCI_MINIFY_CSS:=0
 
 define Package/luci-app-mihomo/postinst
 [ -n "$${IPKG_INSTROOT}" ] || {
-	rm -f \
-		/etc/mihomo/.mihomo.init.core \
-		/etc/mihomo/.mihomo.init.core.absent \
-		/etc/mihomo/.mihomo.init.core.enabled \
-		/etc/mihomo/.mihomo.init.core.running
 	rm -rf /tmp/luci-modulecache/
 	/etc/init.d/rpcd reload 2>/dev/null
 	/etc/init.d/luci-mihomo enable 2>/dev/null

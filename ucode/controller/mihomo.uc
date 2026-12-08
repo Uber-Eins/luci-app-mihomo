@@ -12,8 +12,6 @@ const STATUS_TEXT = {
 };
 
 const READ_ENDPOINTS = {
-	'health': '/api/health',
-	'status': '/api/status',
 	'overview': '/api/overview',
 	'realtime': '/api/realtime',
 	'rules': '/api/rules',

@@ -2,3 +2,4 @@
 /src/.go-build/
 /src/.go-mod-cache/
 /.build/
+config.yaml

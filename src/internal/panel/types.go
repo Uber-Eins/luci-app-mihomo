@@ -110,14 +110,6 @@ type LogEntry struct {
 	Message  string    `json:"message"`
 }
 
-type HistoryPoint struct {
-	Timestamp   int64   `json:"timestamp"`
-	Upload      float64 `json:"upload"`
-	Download    float64 `json:"download"`
-	Memory      float64 `json:"memory"`
-	Connections float64 `json:"connections"`
-}
-
 type Aggregate struct {
 	Key      string `json:"key"`
 	Count    uint64 `json:"count"`

@@ -4,7 +4,7 @@ A lightweight, native LuCI management panel for Mihomo, built for ImmortalWrt 25
 
 The package intentionally uses native LuCI components and Canvas/SVG instead of Vue, ECharts, external fonts, or a second web server. A small local manager provides:
 
-- a Zashboard-inspired overview with live traffic, memory, connections, providers, rule hits, topology, and 1 hour to 30 day history;
+- a Zashboard-inspired overview with live 60-second traffic, memory, connections, rule hits, and 1 hour to 30 day daily connection aggregates;
 - silent local connection aggregation by source IP, destination, process, outbound, proxy group, and rule;
 - a privacy-preserving public-IP check that runs only on demand and travels through Mihomo's configured HTTP/mixed port;
 - atomic YAML configuration editing and rollback after a failed reload health check;
@@ -77,11 +77,3 @@ make clean compile
 ```
 
 Tests exercise the user-visible manager API, including validation failures, revision conflicts, controller socket enforcement, stopped-state preservation, reload rollback, service controls, public IP handling, logs, and persistent history.
-
-The YAML editor's scanner, problem detection, and indentation logic have Node.js unit tests:
-
-```sh
-node --test tests/
-```
-
-`tests/harness/index.html` is a manual browser harness for the editor; serve the repository root over HTTP (for example `python3 -m http.server 8765`) and open `/tests/harness/`.

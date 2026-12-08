@@ -23,13 +23,6 @@ function formatBytes(value, speed) {
 	return value.toFixed(digits) + ' ' + units[unit] + (speed ? _('/s') : '');
 }
 
-function formatTime(value) {
-	if (!value)
-		return '—';
-	const date = new Date(value);
-	return isNaN(date.getTime()) ? '—' : date.toLocaleString();
-}
-
 function errorMessage(error) {
 	let message = error && error.message ? error.message : _('Unknown error');
 	if (error && error.details) {
@@ -77,8 +70,6 @@ function editorHint() {
 return L.Class.extend({
 	ensureStyle: ensureStyle,
 	formatBytes: formatBytes,
-	formatTime: formatTime,
-	errorMessage: errorMessage,
 	notifyError: notifyError,
 	notifySuccess: notifySuccess,
 	setBusy: setBusy,

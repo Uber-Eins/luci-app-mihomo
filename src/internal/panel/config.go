@@ -173,63 +173,138 @@ func prepareConfigYAML(raw []byte) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
+	if hasExactControllerSocket(root) {
+		return raw, nil
+	}
+	if patched, ok := patchControllerSocketInPlace(raw, root); ok {
+		return patched, nil
+	}
+	return nil, fmt.Errorf("external-controller-unix must be set to %s as a single-line top-level key", defaultControllerSocket)
+}
 
+func hasExactControllerSocket(root *yaml.Node) bool {
 	const controllerKey = "external-controller-unix"
 	occurrences := 0
-	firstIndex := -1
-	var firstValue *yaml.Node
-
+	var value *yaml.Node
 	for i := 0; i+1 < len(root.Content); i += 2 {
 		if root.Content[i].Value == controllerKey {
 			occurrences++
-			if firstIndex < 0 {
-				firstIndex = i
-				firstValue = root.Content[i+1]
+			if value == nil {
+				value = root.Content[i+1]
 			}
 		}
 	}
+	return occurrences == 1 &&
+		value != nil &&
+		value.Kind == yaml.ScalarNode &&
+		value.Tag == "!!str" &&
+		value.Alias == nil &&
+		value.Value == defaultControllerSocket
+}
 
-	if occurrences == 1 &&
-		firstValue != nil &&
-		firstValue.Kind == yaml.ScalarNode &&
-		firstValue.Tag == "!!str" &&
-		firstValue.Alias == nil &&
-		firstValue.Value == defaultControllerSocket {
-		return raw, nil
+func patchControllerSocketInPlace(raw []byte, root *yaml.Node) ([]byte, bool) {
+	if root.Style == yaml.FlowStyle {
+		return nil, false
+	}
+	if len(bytes.TrimSpace(raw)) == 0 {
+		return []byte("external-controller-unix: " + defaultControllerSocket + "\n"), true
 	}
 
-	valueNode := &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: defaultControllerSocket}
-	if firstIndex < 0 {
-		keyNode := &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: controllerKey}
-		root.Content = append(root.Content, keyNode, valueNode)
+	lineEnding := "\n"
+	if bytes.Contains(raw, []byte("\r\n")) {
+		lineEnding = "\r\n"
+	}
+	normalized := strings.ReplaceAll(string(raw), "\r\n", "\n")
+	lines := strings.Split(strings.TrimSuffix(normalized, "\n"), "\n")
+
+	indent := ""
+	if len(root.Content) > 0 && root.Content[0].Column > 1 {
+		indent = strings.Repeat(" ", root.Content[0].Column-1)
+	}
+	controllerLine := indent + "external-controller-unix: " + defaultControllerSocket
+
+	const controllerKey = "external-controller-unix"
+	var occIndices []int
+	keyLineCounts := make(map[int]int, len(root.Content)/2)
+	for i := 0; i+1 < len(root.Content); i += 2 {
+		keyLineCounts[root.Content[i].Line]++
+		if root.Content[i].Value == controllerKey {
+			occIndices = append(occIndices, i)
+		}
+	}
+
+	if len(occIndices) == 0 {
+		insertAt := len(lines)
+		for idx := len(lines) - 1; idx >= 0; idx-- {
+			trimmed := strings.TrimSpace(lines[idx])
+			if trimmed == "" || strings.HasPrefix(trimmed, "#") {
+				continue
+			}
+			if trimmed == "..." {
+				insertAt = idx
+			}
+			break
+		}
+		updated := make([]string, 0, len(lines)+1)
+		updated = append(updated, lines[:insertAt]...)
+		updated = append(updated, controllerLine)
+		updated = append(updated, lines[insertAt:]...)
+		lines = updated
 	} else {
-		filtered := make([]*yaml.Node, 0, len(root.Content))
-		seen := false
-		for i := 0; i+1 < len(root.Content); i += 2 {
-			keyNode := root.Content[i]
-			valNode := root.Content[i+1]
-			if keyNode.Value == controllerKey {
-				if seen {
+		removeLine := make(map[int]bool)
+		for pos, idx := range occIndices {
+			keyNode := root.Content[idx]
+			valNode := root.Content[idx+1]
+			if keyNode.Line < 1 || keyNode.Line > len(lines) ||
+				valNode.Kind != yaml.ScalarNode ||
+				valNode.Style == yaml.LiteralStyle ||
+				valNode.Style == yaml.FoldedStyle ||
+				strings.Contains(valNode.Value, "\n") ||
+				(valNode.Line != keyNode.Line && valNode.Line != 0) ||
+				keyLineCounts[keyNode.Line] != 1 {
+				return nil, false
+			}
+			keyIndentLen := 0
+			if keyNode.Column > 1 {
+				keyIndentLen = keyNode.Column - 1
+			}
+			// Guard against multiline wrapped plain/quoted scalars whose continuation
+			// lines are indented deeper than the key itself.
+			for next := keyNode.Line; next < len(lines); next++ {
+				trimmed := strings.TrimSpace(lines[next])
+				if trimmed == "" || strings.HasPrefix(trimmed, "#") {
 					continue
 				}
-				seen = true
-				keyNode.Tag = "!!str"
-				valNode = valueNode
+				nextIndentLen := len(lines[next]) - len(strings.TrimLeft(lines[next], " "))
+				if nextIndentLen > keyIndentLen {
+					return nil, false
+				}
+				break
 			}
-			filtered = append(filtered, keyNode, valNode)
+			lineIdx := keyNode.Line - 1
+			if pos == 0 {
+				lines[lineIdx] = strings.Repeat(" ", keyIndentLen) + "external-controller-unix: " + defaultControllerSocket
+			} else {
+				removeLine[lineIdx] = true
+			}
 		}
-		root.Content = filtered
+		if len(removeLine) > 0 {
+			filtered := make([]string, 0, len(lines)-len(removeLine))
+			for idx, line := range lines {
+				if !removeLine[idx] {
+					filtered = append(filtered, line)
+				}
+			}
+			lines = filtered
+		}
 	}
 
-	doc := &yaml.Node{Kind: yaml.DocumentNode, Content: []*yaml.Node{root}}
-	var output bytes.Buffer
-	encoder := yaml.NewEncoder(&output)
-	encoder.SetIndent(2)
-	if err := encoder.Encode(doc); err != nil {
-		return nil, fmt.Errorf("encode configuration: %w", err)
+	candidate := []byte(strings.Join(lines, lineEnding) + lineEnding)
+	reRoot, err := parseYAMLDocument(candidate, "configuration")
+	if err != nil || !hasExactControllerSocket(reRoot) {
+		return nil, false
 	}
-	_ = encoder.Close()
-	return output.Bytes(), nil
+	return candidate, true
 }
 
 func parseYAMLDocument(data []byte, label string) (*yaml.Node, error) {

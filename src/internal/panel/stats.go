@@ -1,10 +1,8 @@
 package panel
 
 import (
-	"encoding/binary"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"sort"
 	"strings"
 	"sync"
@@ -19,14 +17,6 @@ var (
 	dailyBucket  = []byte("daily-v1")
 )
 
-type minuteAccumulator struct {
-	Upload      float64
-	Download    float64
-	Memory      float64
-	Connections float64
-	Samples     uint64
-}
-
 type aggregateKey struct {
 	Day       string
 	Dimension string
@@ -34,12 +24,11 @@ type aggregateKey struct {
 }
 
 type StatsStore struct {
-	mu             sync.RWMutex
-	db             *bolt.DB
-	retention      time.Duration
-	pendingMinutes map[int64]*minuteAccumulator
-	pendingDaily   map[aggregateKey]*Aggregate
-	closed         bool
+	mu           sync.RWMutex
+	db           *bolt.DB
+	retention    time.Duration
+	pendingDaily map[aggregateKey]*Aggregate
+	closed       bool
 }
 
 func openStats(path string, retention time.Duration) (*StatsStore, error) {
@@ -49,13 +38,9 @@ func openStats(path string, retention time.Duration) (*StatsStore, error) {
 	}
 	store := &StatsStore{
 		db: db, retention: retention,
-		pendingMinutes: make(map[int64]*minuteAccumulator),
-		pendingDaily:   make(map[aggregateKey]*Aggregate),
+		pendingDaily: make(map[aggregateKey]*Aggregate),
 	}
 	if err := db.Update(func(tx *bolt.Tx) error {
-		if _, err := tx.CreateBucketIfNotExists(minuteBucket); err != nil {
-			return err
-		}
 		_, err := tx.CreateBucketIfNotExists(dailyBucket)
 		return err
 	}); err != nil {
@@ -63,25 +48,6 @@ func openStats(path string, retention time.Duration) (*StatsStore, error) {
 		return nil, err
 	}
 	return store, nil
-}
-
-func (store *StatsStore) RecordSample(at time.Time, upload, download, memory float64, connections int) {
-	minute := at.Truncate(time.Minute).Unix()
-	store.mu.Lock()
-	defer store.mu.Unlock()
-	if store.closed {
-		return
-	}
-	value := store.pendingMinutes[minute]
-	if value == nil {
-		value = &minuteAccumulator{}
-		store.pendingMinutes[minute] = value
-	}
-	value.Upload += upload
-	value.Download += download
-	value.Memory += memory
-	value.Connections += float64(connections)
-	value.Samples++
 }
 
 func (store *StatsStore) RecordClosed(at time.Time, dimensions map[string]string, upload, download uint64) {
@@ -134,22 +100,9 @@ func (store *StatsStore) Flush() error {
 }
 
 func (store *StatsStore) flushLocked(now time.Time) error {
-	minutes := store.pendingMinutes
 	daily := store.pendingDaily
-	store.pendingMinutes = make(map[int64]*minuteAccumulator)
 	store.pendingDaily = make(map[aggregateKey]*Aggregate)
 	err := store.db.Update(func(tx *bolt.Tx) error {
-		minuteValues := tx.Bucket(minuteBucket)
-		for timestamp, accumulator := range minutes {
-			point := pointFromAccumulator(timestamp, accumulator)
-			data, err := json.Marshal(point)
-			if err != nil {
-				return err
-			}
-			if err := minuteValues.Put(timestampKey(timestamp), data); err != nil {
-				return err
-			}
-		}
 		dailyValues := tx.Bucket(dailyBucket)
 		counts := make(map[string]int)
 		for key, addition := range daily {
@@ -191,49 +144,11 @@ func (store *StatsStore) flushLocked(now time.Time) error {
 		return pruneStats(tx, now.Add(-store.retention))
 	})
 	if err != nil {
-		for key, value := range minutes {
-			mergeMinute(store.pendingMinutes, key, value)
-		}
 		for key, value := range daily {
 			mergeAggregate(store.pendingDaily, key, value)
 		}
 	}
 	return err
-}
-
-func (store *StatsStore) History(since time.Time) ([]HistoryPoint, error) {
-	store.mu.RLock()
-	defer store.mu.RUnlock()
-	if store.closed {
-		return nil, errors.New("statistics store is closed")
-	}
-	points := make(map[int64]HistoryPoint)
-	err := store.db.View(func(tx *bolt.Tx) error {
-		bucket := tx.Bucket(minuteBucket)
-		cursor := bucket.Cursor()
-		for key, value := cursor.Seek(timestampKey(since.Unix())); key != nil; key, value = cursor.Next() {
-			var point HistoryPoint
-			if err := json.Unmarshal(value, &point); err != nil {
-				return err
-			}
-			points[point.Timestamp] = point
-		}
-		return nil
-	})
-	if err != nil {
-		return nil, err
-	}
-	for timestamp, accumulator := range store.pendingMinutes {
-		if timestamp >= since.Unix() {
-			points[timestamp] = pointFromAccumulator(timestamp, accumulator)
-		}
-	}
-	result := make([]HistoryPoint, 0, len(points))
-	for _, point := range points {
-		result = append(result, point)
-	}
-	sort.Slice(result, func(i, j int) bool { return result[i].Timestamp < result[j].Timestamp })
-	return result, nil
 }
 
 func (store *StatsStore) Aggregates(since time.Time, dimension string, limit int) ([]Aggregate, error) {
@@ -296,16 +211,12 @@ func (store *StatsStore) Clear() error {
 	if store.closed {
 		return errors.New("statistics store is closed")
 	}
-	store.pendingMinutes = make(map[int64]*minuteAccumulator)
 	store.pendingDaily = make(map[aggregateKey]*Aggregate)
 	return store.db.Update(func(tx *bolt.Tx) error {
 		if err := tx.DeleteBucket(minuteBucket); err != nil && !errors.Is(err, bolt.ErrBucketNotFound) {
 			return err
 		}
 		if err := tx.DeleteBucket(dailyBucket); err != nil && !errors.Is(err, bolt.ErrBucketNotFound) {
-			return err
-		}
-		if _, err := tx.CreateBucket(minuteBucket); err != nil {
 			return err
 		}
 		_, err := tx.CreateBucket(dailyBucket)
@@ -329,17 +240,6 @@ func (store *StatsStore) Close() error {
 }
 
 func pruneStats(tx *bolt.Tx, cutoff time.Time) error {
-	minuteValues := tx.Bucket(minuteBucket)
-	minCursor := minuteValues.Cursor()
-	cutoffTimestamp := cutoff.Unix()
-	for key, _ := minCursor.First(); key != nil; key, _ = minCursor.Next() {
-		if int64(binary.BigEndian.Uint64(key)) >= cutoffTimestamp {
-			break
-		}
-		if err := minCursor.Delete(); err != nil {
-			return err
-		}
-	}
 	dailyValues := tx.Bucket(dailyBucket)
 	dailyCursor := dailyValues.Cursor()
 	cutoffDay := cutoff.Format("2006-01-02")
@@ -354,20 +254,6 @@ func pruneStats(tx *bolt.Tx, cutoff time.Time) error {
 	return nil
 }
 
-func pointFromAccumulator(timestamp int64, accumulator *minuteAccumulator) HistoryPoint {
-	if accumulator == nil || accumulator.Samples == 0 {
-		return HistoryPoint{Timestamp: timestamp}
-	}
-	divisor := float64(accumulator.Samples)
-	return HistoryPoint{Timestamp: timestamp, Upload: accumulator.Upload / divisor, Download: accumulator.Download / divisor, Memory: accumulator.Memory / divisor, Connections: accumulator.Connections / divisor}
-}
-
-func timestampKey(timestamp int64) []byte {
-	key := make([]byte, 8)
-	binary.BigEndian.PutUint64(key, uint64(timestamp))
-	return key
-}
-
 func dailyKey(day, dimension, key string) []byte {
 	return []byte(day + "\x00" + dimension + "\x00" + key)
 }
@@ -379,20 +265,6 @@ func countPrefix(bucket *bolt.Bucket, prefix []byte) int {
 		count++
 	}
 	return count
-}
-
-func mergeMinute(target map[int64]*minuteAccumulator, key int64, value *minuteAccumulator) {
-	current := target[key]
-	if current == nil {
-		copy := *value
-		target[key] = &copy
-		return
-	}
-	current.Upload += value.Upload
-	current.Download += value.Download
-	current.Memory += value.Memory
-	current.Connections += value.Connections
-	current.Samples += value.Samples
 }
 
 func mergeAggregate(target map[aggregateKey]*Aggregate, key aggregateKey, value *Aggregate) {
@@ -426,8 +298,4 @@ func validDimension(dimension string) bool {
 	default:
 		return false
 	}
-}
-
-func (store *StatsStore) String() string {
-	return fmt.Sprintf("StatsStore(retention=%s)", store.retention)
 }

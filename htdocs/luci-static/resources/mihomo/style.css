@@ -137,24 +137,6 @@
 .mihomo-live-speed.download strong { color: #3b82f6; }
 .mihomo-live-speed.upload strong { color: #a855f7; }
 
-.mihomo-chart-legend {
-	color: var(--mihomo-muted);
-	font-size: .78rem;
-}
-
-.mihomo-chart-key::before {
-	content: '';
-	display: inline-block;
-	width: .5rem;
-	height: .5rem;
-	margin-right: .3rem;
-	border-radius: 50%;
-	background: currentColor;
-}
-
-.mihomo-chart-key.download { color: #3b82f6; }
-.mihomo-chart-key.upload { color: #a855f7; }
-
 .mihomo-network-sources {
 	display: grid;
 	gap: .9rem;
@@ -427,10 +409,6 @@
 	color: #fff;
 	font-size: .74rem;
 	line-height: 1.4;
-}
-
-.mihomo-code.readonly .mihomo-code-status {
-	background: #4b5563;
 }
 
 .mihomo-code-status-left,
