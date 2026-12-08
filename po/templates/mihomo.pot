@@ -19,9 +19,6 @@ msgstr ""
 msgid "Configuration"
 msgstr ""
 
-msgid "Overrides"
-msgstr ""
-
 msgid "Logs"
 msgstr ""
 
@@ -29,9 +26,6 @@ msgid "Mihomo overview"
 msgstr ""
 
 msgid "Mihomo configuration"
-msgstr ""
-
-msgid "YAML overrides"
 msgstr ""
 
 msgid "Mihomo logs"
@@ -52,13 +46,16 @@ msgstr ""
 msgid "Validate and apply"
 msgstr ""
 
-msgid "Save draft"
+msgid "Edit /etc/mihomo/config.yaml directly. The panel keeps external-controller-unix pointed at its local Unix socket."
 msgstr ""
 
-msgid "Preview"
+msgid "Atomic apply: "
 msgstr ""
 
-msgid "Apply preview"
+msgid "the candidate is written to /tmp/mihomo-config.yaml.new, checked with mihomo -t, atomically moved into place, then reloaded. A failed health check restores the previous file."
+msgstr ""
+
+msgid "Revision: "
 msgstr ""
 
 msgid "Traffic history"
@@ -139,15 +136,6 @@ msgstr ""
 msgid "Clear history"
 msgstr ""
 
-msgid "Source · config.base.yaml"
-msgstr ""
-
-msgid "Effective · config.yaml"
-msgstr ""
-
-msgid "Add override"
-msgstr ""
-
 msgid "Clear view"
 msgstr ""
 
@@ -220,16 +208,7 @@ msgstr ""
 msgid "undo"
 msgstr ""
 
-msgid "Base Mihomo configuration"
-msgstr ""
-
-msgid "Effective Mihomo configuration"
-msgstr ""
-
-msgid "Override YAML"
-msgstr ""
-
-msgid "Validate this source configuration and replace the effective Mihomo configuration?"
+msgid "Validate and apply this Mihomo configuration?"
 msgstr ""
 
 msgid "%d problem"
@@ -237,7 +216,7 @@ msgid_plural "%d problems"
 msgstr[0] ""
 msgstr[1] ""
 
-msgid "The editor reports %d YAML problem. Validate this source configuration anyway and replace the effective Mihomo configuration?"
-msgid_plural "The editor reports %d YAML problems. Validate this source configuration anyway and replace the effective Mihomo configuration?"
+msgid "The editor reports %d YAML problem. Validate and apply this Mihomo configuration anyway?"
+msgid_plural "The editor reports %d YAML problems. Validate and apply this Mihomo configuration anyway?"
 msgstr[0] ""
 msgstr[1] ""

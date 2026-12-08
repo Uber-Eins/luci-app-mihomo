@@ -7,24 +7,21 @@ The package intentionally uses native LuCI components and Canvas/SVG instead of 
 - a Zashboard-inspired overview with live traffic, memory, connections, providers, rule hits, topology, and 1 hour to 30 day history;
 - silent local connection aggregation by source IP, destination, process, outbound, proxy group, and rule;
 - a privacy-preserving public-IP check that runs only on demand and travels through Mihomo's configured HTTP/mixed port;
-- atomic source configuration editing and rollback after a failed reload health check;
-- ordered Clash Party-style YAML overrides with separate draft, preview, and active states;
+- atomic YAML configuration editing and rollback after a failed reload health check;
 - a dependency-free YAML code editor with syntax highlighting, line numbers, structural problem markers, and editor-style indentation handling;
 - bounded live log viewing over Mihomo's Unix controller.
 
 ## Configuration model
 
-The browser edits `/etc/mihomo/config.base.yaml`. Enabled overrides are merged from top to bottom and produce `/etc/mihomo/config.yaml`. The effective configuration always contains:
+The browser edits `/etc/mihomo/config.yaml` directly. The panel always ensures that the configuration contains:
 
 ```yaml
 external-controller-unix: /run/mihomo/mihomo.sock
 ```
 
-On first start, an existing `config.yaml` is adopted as the source and safely reconciled to enable the fixed Unix socket. Mihomo does not validate `secret` for Unix-socket API requests, so the panel deliberately sends no bearer credential. Mihomo creates the socket itself with mode `0666`; the panel therefore creates and reasserts the real security boundary, the root-owned `/run/mihomo` directory, with mode `0700` at panel startup and before it starts or reloads Mihomo. The controller socket and the panel's mode-`0600` manager socket share that runtime directory as `/run/mihomo/mihomo.sock` and `/run/mihomo/manager.sock`.
+On first start, an existing `/etc/mihomo/config.yaml` is safely reconciled to enable the fixed Unix socket (or a minimal default configuration is created if none exists). When `external-controller-unix: /run/mihomo/mihomo.sock` is already present once at the root mapping, user formatting and comments are preserved verbatim. Mihomo does not validate `secret` for Unix-socket API requests, so the panel deliberately sends no bearer credential. Mihomo creates the socket itself with mode `0666`; the panel therefore creates and reasserts the real security boundary, the root-owned `/run/mihomo` directory, with mode `0700` at panel startup and before it starts or reloads Mihomo. The controller socket and the panel's mode-`0600` manager socket share that runtime directory as `/run/mihomo/mihomo.sock` and `/run/mihomo/manager.sock`.
 
-An apply operation stages `/tmp/mihomo-config.yaml.new`, invokes `mihomo -t -d /etc/mihomo -f /tmp/mihomo-config.yaml.new`, performs same-filesystem atomic renames, and reloads Mihomo only when it was already running. If the Unix controller does not become healthy, the old files are restored and the old service is restarted. A stopped service remains stopped.
-
-Overrides implement recursive map merging, ordinary replacement for scalars and arrays, `key!` force replacement, `+key` array prepend, `key+` array append, and `<key>` escaping. Editing an override changes only the draft; activation requires an explicit preview and a digest-matched apply.
+An apply operation stages `/tmp/mihomo-config.yaml.new`, invokes `mihomo -t -d /etc/mihomo -f /tmp/mihomo-config.yaml.new`, performs an atomic rename, and reloads Mihomo only when it was already running. If the Unix controller does not become healthy, the old file is restored and the old service is restarted. A stopped service remains stopped.
 
 Statistics are stored in `/etc/mihomo/statistics.db`, flushed periodically, and pruned after 30 days. The collector and LuCI bridge expose no general-purpose file or command execution API.
 
@@ -38,7 +35,7 @@ Mihomo runtime logs do not.
 
 ## YAML editor
 
-Configuration and override text areas use `mihomo/editor.js`, a small editor built from a native `<textarea>` with a highlighted overlay and a line-number gutter. It has no external dependencies and keeps the browser's own selection, IME, undo/redo, and find behaviour. It provides:
+The configuration text area uses `mihomo/editor.js`, a small editor built from a native `<textarea>` with a highlighted overlay and a line-number gutter. It has no external dependencies and keeps the browser's own selection, IME, undo/redo, and find behaviour. It provides:
 
 - YAML syntax highlighting for block and flow collections, quoted and block scalars, anchors, aliases, tags, comments, and document markers;
 - line numbers, a current-line highlight, and a status bar with the cursor position and problem count;
@@ -79,7 +76,7 @@ go test ./...
 make clean compile
 ```
 
-Tests exercise the user-visible manager API, including validation failures, revision conflicts, override preview semantics, stopped-state preservation, reload rollback, service controls, public IP handling, logs, and persistent history.
+Tests exercise the user-visible manager API, including validation failures, revision conflicts, controller socket enforcement, stopped-state preservation, reload rollback, service controls, public IP handling, logs, and persistent history.
 
 The YAML editor's scanner, problem detection, and indentation logic have Node.js unit tests:
 

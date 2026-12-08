@@ -19,9 +19,6 @@ msgstr "总览"
 msgid "Configuration"
 msgstr "配置"
 
-msgid "Overrides"
-msgstr "覆写"
-
 msgid "Logs"
 msgstr "日志"
 
@@ -199,8 +196,14 @@ msgstr "清空历史"
 msgid "Mihomo configuration"
 msgstr "Mihomo 配置"
 
-msgid "Edit the source configuration; the effective file is generated with active overrides."
-msgstr "编辑源配置；正式配置由源配置与已启用覆写合成。"
+msgid "Edit /etc/mihomo/config.yaml directly. The panel keeps external-controller-unix pointed at its local Unix socket."
+msgstr "直接编辑 /etc/mihomo/config.yaml；面板会自动确保 external-controller-unix 指向本地 Unix 套接字。"
+
+msgid "Atomic apply: "
+msgstr "原子应用："
+
+msgid "the candidate is written to /tmp/mihomo-config.yaml.new, checked with mihomo -t, atomically moved into place, then reloaded. A failed health check restores the previous file."
+msgstr "候选配置会先写入 /tmp/mihomo-config.yaml.new，通过 mihomo -t 校验后原子替换正式文件并重载服务；健康检查失败时会自动恢复旧配置。"
 
 msgid "Saved"
 msgstr "已保存"
@@ -214,11 +217,8 @@ msgstr "从磁盘重新载入"
 msgid "Validate and apply"
 msgstr "验证并应用"
 
-msgid "Source · config.base.yaml"
-msgstr "源配置 · config.base.yaml"
-
-msgid "Effective · config.yaml"
-msgstr "正式配置 · config.yaml"
+msgid "Revision: "
+msgstr "版本："
 
 msgid "Configuration applied. "
 msgstr "配置已应用。"
@@ -228,48 +228,6 @@ msgstr "Mihomo 已重载并通过健康检查。"
 
 msgid "Mihomo was stopped and remains stopped."
 msgstr "Mihomo 原本处于停止状态，现仍保持停止。"
-
-msgid "YAML overrides"
-msgstr "YAML 覆写"
-
-msgid "Enabled overrides are merged from top to bottom. Later items see and can replace earlier results."
-msgstr "已启用的覆写按从上到下的顺序合并；靠后的项目可以覆盖靠前项目的结果。"
-
-msgid "Add override"
-msgstr "添加覆写"
-
-msgid "Save draft"
-msgstr "保存草稿"
-
-msgid "Preview"
-msgstr "预览"
-
-msgid "Apply preview"
-msgstr "应用预览"
-
-msgid "Draft has unsaved changes"
-msgstr "草稿有未保存的更改"
-
-msgid "Draft differs from active"
-msgstr "草稿与当前生效内容不同"
-
-msgid "Draft is active"
-msgstr "草稿已生效"
-
-msgid "Effective configuration preview"
-msgstr "正式配置预览"
-
-msgid "Override draft saved. Active configuration was not changed."
-msgstr "覆写草稿已保存，当前生效配置未改变。"
-
-msgid "Preview is current. Review it, then explicitly apply it."
-msgstr "当前预览有效。请检查内容，然后明确点击应用。"
-
-msgid "Overrides applied and Mihomo reloaded successfully."
-msgstr "覆写已应用，Mihomo 已成功重载。"
-
-msgid "Delete"
-msgstr "删除"
 
 msgid "Mihomo logs"
 msgstr "Mihomo 日志"
@@ -384,22 +342,13 @@ msgstr "切换注释"
 msgid "undo"
 msgstr "撤销"
 
-msgid "Base Mihomo configuration"
-msgstr "Mihomo 源配置"
-
-msgid "Effective Mihomo configuration"
-msgstr "Mihomo 正式配置"
-
-msgid "Override YAML"
-msgstr "覆写 YAML"
-
-msgid "Validate this source configuration and replace the effective Mihomo configuration?"
-msgstr "验证此源配置并替换当前生效的 Mihomo 配置？"
+msgid "Validate and apply this Mihomo configuration?"
+msgstr "验证并应用此 Mihomo 配置？"
 
 msgid "%d problem"
 msgid_plural "%d problems"
 msgstr[0] "%d 个问题"
 
-msgid "The editor reports %d YAML problem. Validate this source configuration anyway and replace the effective Mihomo configuration?"
-msgid_plural "The editor reports %d YAML problems. Validate this source configuration anyway and replace the effective Mihomo configuration?"
-msgstr[0] "编辑器检测到 %d 个 YAML 问题。仍要验证此源配置并替换当前生效的 Mihomo 配置吗？"
+msgid "The editor reports %d YAML problem. Validate and apply this Mihomo configuration anyway?"
+msgid_plural "The editor reports %d YAML problems. Validate and apply this Mihomo configuration anyway?"
+msgstr[0] "编辑器检测到 %d 个 YAML 问题。仍要验证并应用此 Mihomo 配置吗？"

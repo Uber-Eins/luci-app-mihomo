@@ -24,10 +24,6 @@ const READ_ENDPOINTS = {
 const WRITE_ENDPOINTS = {
 	'config-get': '/api/config/get',
 	'config-apply': '/api/config/apply',
-	'overrides-get': '/api/overrides/get',
-	'overrides-draft': '/api/overrides/draft',
-	'overrides-preview': '/api/overrides/preview',
-	'overrides-apply': '/api/overrides/apply',
 	'service-action': '/api/service/action',
 	'public-ip': '/api/public-ip',
 	'history-clear': '/api/history/clear'

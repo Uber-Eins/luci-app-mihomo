@@ -21,7 +21,6 @@ import (
 	"time"
 
 	"github.com/camellia/luci-app-mihomo/internal/panel"
-	"gopkg.in/yaml.v3"
 )
 
 type fakeService struct {
@@ -74,9 +73,7 @@ func newAPIFixture(t *testing.T, configure func(*panel.Options, *fakeService)) *
 	service := &fakeService{errors: make(map[string]error)}
 	opts := panel.DefaultOptions()
 	opts.ConfigDir = directory
-	opts.BaseConfig = filepath.Join(directory, "config.base.yaml")
-	opts.EffectiveConfig = filepath.Join(directory, "config.yaml")
-	opts.OverrideDir = filepath.Join(directory, "overrides")
+	opts.ConfigFile = filepath.Join(directory, "config.yaml")
 	opts.StatsPath = filepath.Join(directory, "statistics.db")
 	opts.RuntimeDir = filepath.Join(directory, "run")
 	opts.ManagerSocket = filepath.Join(opts.RuntimeDir, "manager.sock")
@@ -168,26 +165,24 @@ func TestConfigurationAPIRejectsInvalidCandidatesWithoutTouchingFormalFiles(t *t
 	})
 	_, getEnvelope := fixture.request(http.MethodPost, "/api/config/get", map[string]interface{}{})
 	configuration := dataObject(t, getEnvelope)
-	baseBefore, _ := os.ReadFile(fixture.opts.BaseConfig)
-	effectiveBefore, _ := os.ReadFile(fixture.opts.EffectiveConfig)
+	configBefore, _ := os.ReadFile(fixture.opts.ConfigFile)
 
 	status, invalidYAML := fixture.request(http.MethodPost, "/api/config/apply", map[string]interface{}{
-		"content": "mixed-port: [\n", "revision": configuration["baseRevision"],
+		"content": "mixed-port: [\n", "revision": configuration["revision"],
 	})
 	if status != http.StatusUnprocessableEntity || errorCode(t, invalidYAML) != "invalid_yaml" {
 		t.Fatalf("unexpected invalid-YAML response: status=%d body=%#v", status, invalidYAML)
 	}
 
 	status, rejected := fixture.request(http.MethodPost, "/api/config/apply", map[string]interface{}{
-		"content": "mixed-port: 7890\nmarker: reject-me\n", "revision": configuration["baseRevision"],
+		"content": "mixed-port: 7890\nmarker: reject-me\n", "revision": configuration["revision"],
 	})
 	if status != http.StatusUnprocessableEntity || errorCode(t, rejected) != "mihomo_validation_failed" {
 		t.Fatalf("unexpected validator response: status=%d body=%#v", status, rejected)
 	}
-	baseAfter, _ := os.ReadFile(fixture.opts.BaseConfig)
-	effectiveAfter, _ := os.ReadFile(fixture.opts.EffectiveConfig)
-	if !bytes.Equal(baseBefore, baseAfter) || !bytes.Equal(effectiveBefore, effectiveAfter) {
-		t.Fatal("an invalid candidate changed a formal configuration file")
+	configAfter, _ := os.ReadFile(fixture.opts.ConfigFile)
+	if !bytes.Equal(configBefore, configAfter) {
+		t.Fatal("an invalid candidate changed the configuration file")
 	}
 	if len(fixture.service.Actions()) != 0 {
 		t.Fatalf("validation failure triggered service actions: %v", fixture.service.Actions())
@@ -200,7 +195,7 @@ func TestConfigurationAPIAppliesAtomicallyAndPreservesStoppedState(t *testing.T)
 	configuration := dataObject(t, getEnvelope)
 	content := "mixed-port: 8899\nexternal-controller-unix: /tmp/untrusted.sock\nmode: global\n"
 	status, appliedEnvelope := fixture.request(http.MethodPost, "/api/config/apply", map[string]interface{}{
-		"content": content, "revision": configuration["baseRevision"],
+		"content": content, "revision": configuration["revision"],
 	})
 	if status != http.StatusOK {
 		t.Fatalf("apply failed: status=%d body=%#v", status, appliedEnvelope)
@@ -212,26 +207,50 @@ func TestConfigurationAPIAppliesAtomicallyAndPreservesStoppedState(t *testing.T)
 	if len(fixture.service.Actions()) != 0 {
 		t.Fatalf("stopped Mihomo received service actions: %v", fixture.service.Actions())
 	}
-	base, _ := os.ReadFile(fixture.opts.BaseConfig)
-	effective, _ := os.ReadFile(fixture.opts.EffectiveConfig)
-	if string(base) != content {
-		t.Fatalf("source configuration differs from browser content:\n%s", base)
-	}
-	if !strings.Contains(string(effective), "external-controller-unix: /run/mihomo/mihomo.sock") || strings.Contains(string(effective), "/tmp/untrusted.sock") {
-		t.Fatalf("effective configuration does not enforce the controller socket:\n%s", effective)
+	onDisk, _ := os.ReadFile(fixture.opts.ConfigFile)
+	if !strings.Contains(string(onDisk), "external-controller-unix: /run/mihomo/mihomo.sock") || strings.Contains(string(onDisk), "/tmp/untrusted.sock") {
+		t.Fatalf("configuration does not enforce the controller socket:\n%s", onDisk)
 	}
 	status, stale := fixture.request(http.MethodPost, "/api/config/apply", map[string]interface{}{
-		"content": "mixed-port: 9999\n", "revision": configuration["baseRevision"],
+		"content": "mixed-port: 9999\n", "revision": configuration["revision"],
 	})
 	if status != http.StatusConflict || errorCode(t, stale) != "revision_conflict" {
 		t.Fatalf("stale update was not rejected: status=%d body=%#v", status, stale)
+	}
+
+	// Applying configuration that already specifies the exact controller socket once
+	// must preserve comments and custom formatting verbatim.
+	verbatim := "# user comment\nmixed-port: 8899\n\nexternal-controller-unix: /run/mihomo/mihomo.sock\nmode: rule\n"
+	status, verbatimEnvelope := fixture.request(http.MethodPost, "/api/config/apply", map[string]interface{}{
+		"content": verbatim, "revision": applied["revision"],
+	})
+	if status != http.StatusOK {
+		t.Fatalf("verbatim apply failed: status=%d body=%#v", status, verbatimEnvelope)
+	}
+	onDiskVerbatim, _ := os.ReadFile(fixture.opts.ConfigFile)
+	if string(onDiskVerbatim) != verbatim {
+		t.Fatalf("verbatim formatting was modified:\ngot:\n%s\nwant:\n%s", onDiskVerbatim, verbatim)
+	}
+
+	// Duplicate controller keys must be collapsed to a single enforced socket entry.
+	verbatimApplied := dataObject(t, verbatimEnvelope)
+	duplicated := "mixed-port: 7890\nexternal-controller-unix: /run/mihomo/mihomo.sock\nmode: rule\nexternal-controller-unix: /tmp/second.sock\n"
+	status, dupEnvelope := fixture.request(http.MethodPost, "/api/config/apply", map[string]interface{}{
+		"content": duplicated, "revision": verbatimApplied["revision"],
+	})
+	if status != http.StatusOK {
+		t.Fatalf("duplicate key apply failed: status=%d body=%#v", status, dupEnvelope)
+	}
+	onDiskDup, _ := os.ReadFile(fixture.opts.ConfigFile)
+	if strings.Count(string(onDiskDup), "external-controller-unix:") != 1 || strings.Contains(string(onDiskDup), "/tmp/second.sock") {
+		t.Fatalf("duplicate controller keys were not normalized:\n%s", onDiskDup)
 	}
 }
 
 func TestConfigurationAPIAdoptsExistingConfigAndEnablesUnixController(t *testing.T) {
 	legacy := "mixed-port: 7890\nsecret: keep-this-secret\nmode: rule\n"
 	fixture := newAPIFixture(t, func(opts *panel.Options, _ *fakeService) {
-		if err := os.WriteFile(opts.EffectiveConfig, []byte(legacy), 0o600); err != nil {
+		if err := os.WriteFile(opts.ConfigFile, []byte(legacy), 0o600); err != nil {
 			t.Fatalf("seed existing Mihomo configuration: %v", err)
 		}
 	})
@@ -241,83 +260,20 @@ func TestConfigurationAPIAdoptsExistingConfigAndEnablesUnixController(t *testing
 	if status != http.StatusOK {
 		t.Fatalf("read adopted configuration: status=%d body=%#v", status, envelope)
 	}
-	if configuration["base"] != legacy {
-		t.Fatalf("existing configuration was not preserved as the editable source:\n%s", configuration["base"])
-	}
-	effective := fmt.Sprint(configuration["effective"])
-	if !strings.Contains(effective, "external-controller-unix: /run/mihomo/mihomo.sock") || !strings.Contains(effective, "secret: keep-this-secret") {
-		t.Fatalf("adopted effective configuration is incomplete:\n%s", effective)
+	content := fmt.Sprint(configuration["content"])
+	if !strings.Contains(content, "external-controller-unix: /run/mihomo/mihomo.sock") || !strings.Contains(content, "secret: keep-this-secret") {
+		t.Fatalf("reconciled configuration is incomplete:\n%s", content)
 	}
 	if len(fixture.service.Actions()) != 0 {
-		t.Fatalf("stopped Mihomo received service actions during adoption: %v", fixture.service.Actions())
+		t.Fatalf("stopped Mihomo received service actions during reconciliation: %v", fixture.service.Actions())
 	}
 }
 
-func TestOverrideAPIPreviewsOrderedClashPartyMergeBeforeActivation(t *testing.T) {
+func TestOverrideEndpointsAreRemoved(t *testing.T) {
 	fixture := newAPIFixture(t, nil)
-	_, configEnvelope := fixture.request(http.MethodPost, "/api/config/get", map[string]interface{}{})
-	configuration := dataObject(t, configEnvelope)
-	base := "mixed-port: 7890\nprofile:\n  retained: true\nproxies:\n  - base\n'+literal': base\n"
-	status, applyBase := fixture.request(http.MethodPost, "/api/config/apply", map[string]interface{}{"content": base, "revision": configuration["baseRevision"]})
-	if status != http.StatusOK {
-		t.Fatalf("seed base configuration: %#v", applyBase)
-	}
-
-	_, getEnvelope := fixture.request(http.MethodPost, "/api/overrides/get", map[string]interface{}{})
-	overrides := dataObject(t, getEnvelope)
-	items := []panel.OverrideItem{
-		{ID: "first", Name: "Prepend and append", Enabled: true, Content: "+proxies:\n  - first\nproxies+:\n  - last\nprofile:\n  from_first: true\n"},
-		{ID: "force", Name: "Force object", Enabled: true, Content: "profile!:\n  forced: true\n<+literal>: escaped\n"},
-		{ID: "later", Name: "Later merge", Enabled: true, Content: "profile:\n  later: true\nexternal-controller-unix: /tmp/not-allowed.sock\n"},
-		{ID: "disabled", Name: "Disabled invalid YAML", Enabled: false, Content: ": definitely invalid"},
-	}
-	status, savedEnvelope := fixture.request(http.MethodPost, "/api/overrides/draft", map[string]interface{}{"items": items, "revision": overrides["draftRevision"]})
-	if status != http.StatusOK {
-		t.Fatalf("save override draft: status=%d body=%#v", status, savedEnvelope)
-	}
-	saved := dataObject(t, savedEnvelope)
-	status, previewEnvelope := fixture.request(http.MethodPost, "/api/overrides/preview", map[string]interface{}{"revision": saved["draftRevision"]})
-	if status != http.StatusOK {
-		t.Fatalf("preview override draft: status=%d body=%#v", status, previewEnvelope)
-	}
-	preview := dataObject(t, previewEnvelope)
-	previewYAML := fmt.Sprint(preview["yaml"])
-	var decoded map[string]interface{}
-	if err := yaml.Unmarshal([]byte(previewYAML), &decoded); err != nil {
-		t.Fatalf("preview is not YAML: %v\n%s", err, previewYAML)
-	}
-	proxies, ok := decoded["proxies"].([]interface{})
-	if !ok || fmt.Sprint(proxies) != "[first base last]" {
-		t.Fatalf("array operators were not applied in order: %#v", decoded["proxies"])
-	}
-	profile, ok := decoded["profile"].(map[string]interface{})
-	if !ok || profile["forced"] != true || profile["later"] != true || profile["retained"] != nil || profile["from_first"] != nil {
-		t.Fatalf("force/deep merge result is wrong: %#v", decoded["profile"])
-	}
-	if decoded["+literal"] != "escaped" {
-		t.Fatalf("escaped key was not preserved: %#v", decoded)
-	}
-	if decoded["external-controller-unix"] != "/run/mihomo/mihomo.sock" {
-		t.Fatalf("fixed controller socket was overridden: %#v", decoded["external-controller-unix"])
-	}
-	if strings.Contains(previewYAML, "definitely invalid") {
-		t.Fatal("disabled override affected preview")
-	}
-
-	status, activatedEnvelope := fixture.request(http.MethodPost, "/api/overrides/apply", map[string]interface{}{
-		"revision": preview["draftRevision"], "digest": preview["digest"],
-	})
-	if status != http.StatusOK {
-		t.Fatalf("activate override preview: status=%d body=%#v", status, activatedEnvelope)
-	}
-	_, finalEnvelope := fixture.request(http.MethodPost, "/api/overrides/get", map[string]interface{}{})
-	finalState := dataObject(t, finalEnvelope)
-	if finalState["changed"] != false || finalState["draftRevision"] != finalState["activeRevision"] {
-		t.Fatalf("active override state does not match draft: %#v", finalState)
-	}
-	effective, _ := os.ReadFile(fixture.opts.EffectiveConfig)
-	if string(effective) != previewYAML {
-		t.Fatalf("activated effective YAML differs from the reviewed preview\npreview:\n%s\neffective:\n%s", previewYAML, effective)
+	status, envelope := fixture.request(http.MethodPost, "/api/overrides/get", map[string]interface{}{})
+	if status != http.StatusNotFound || errorCode(t, envelope) != "not_found" {
+		t.Fatalf("expected removed override endpoint to return 404 not_found, got status=%d body=%#v", status, envelope)
 	}
 }
 
@@ -329,18 +285,16 @@ func TestConfigurationAPIRollsBackWhenReloadHealthCheckFails(t *testing.T) {
 	})
 	_, getEnvelope := fixture.request(http.MethodPost, "/api/config/get", map[string]interface{}{})
 	configuration := dataObject(t, getEnvelope)
-	baseBefore, _ := os.ReadFile(fixture.opts.BaseConfig)
-	effectiveBefore, _ := os.ReadFile(fixture.opts.EffectiveConfig)
+	configBefore, _ := os.ReadFile(fixture.opts.ConfigFile)
 	status, failed := fixture.request(http.MethodPost, "/api/config/apply", map[string]interface{}{
-		"content": "mixed-port: 9000\n", "revision": configuration["baseRevision"],
+		"content": "mixed-port: 9000\n", "revision": configuration["revision"],
 	})
 	if status != http.StatusBadGateway || errorCode(t, failed) != "reload_rolled_back" {
 		t.Fatalf("unexpected rollback response: status=%d body=%#v", status, failed)
 	}
-	baseAfter, _ := os.ReadFile(fixture.opts.BaseConfig)
-	effectiveAfter, _ := os.ReadFile(fixture.opts.EffectiveConfig)
-	if !bytes.Equal(baseBefore, baseAfter) || !bytes.Equal(effectiveBefore, effectiveAfter) {
-		t.Fatal("formal files were not restored after an unhealthy reload")
+	configAfter, _ := os.ReadFile(fixture.opts.ConfigFile)
+	if !bytes.Equal(configBefore, configAfter) {
+		t.Fatal("configuration file was not restored after an unhealthy reload")
 	}
 	if got := fmt.Sprint(fixture.service.Actions()); got != "[reload restart]" {
 		t.Fatalf("unexpected rollback service sequence: %s", got)
@@ -380,7 +334,7 @@ func TestServiceAndPublicIPAPIsExposeOnlyUserActions(t *testing.T) {
 	_, configEnvelope := fixture.request(http.MethodPost, "/api/config/get", map[string]interface{}{})
 	configuration := dataObject(t, configEnvelope)
 	status, configApply := fixture.request(http.MethodPost, "/api/config/apply", map[string]interface{}{
-		"content": "mixed-port: " + port + "\n", "revision": configuration["baseRevision"],
+		"content": "mixed-port: " + port + "\n", "revision": configuration["revision"],
 	})
 	if status != http.StatusOK {
 		t.Fatalf("configure fake Mihomo proxy: status=%d body=%#v", status, configApply)
@@ -453,9 +407,7 @@ func TestOverviewRealtimeRulesAndLogsAPIsPersistUserHistoryAcrossRestart(t *test
 	service := &fakeService{running: true, errors: make(map[string]error)}
 	opts := panel.DefaultOptions()
 	opts.ConfigDir = directory
-	opts.BaseConfig = filepath.Join(directory, "config.base.yaml")
-	opts.EffectiveConfig = filepath.Join(directory, "config.yaml")
-	opts.OverrideDir = filepath.Join(directory, "overrides")
+	opts.ConfigFile = filepath.Join(directory, "config.yaml")
 	opts.StatsPath = filepath.Join(directory, "statistics.db")
 	opts.RuntimeDir = filepath.Join(directory, "run")
 	opts.ManagerSocket = filepath.Join(opts.RuntimeDir, "manager.sock")
@@ -466,11 +418,8 @@ func TestOverviewRealtimeRulesAndLogsAPIsPersistUserHistoryAcrossRestart(t *test
 	opts.Validate = func(context.Context, string) error { return nil }
 	opts.HealthCheck = func(context.Context) error { return nil }
 	configuration := "mixed-port: 7890\nsecret: test-secret\nexternal-controller-unix: /run/mihomo/mihomo.sock\n"
-	if err := os.WriteFile(opts.BaseConfig, []byte(configuration), 0o600); err != nil {
-		t.Fatalf("seed authenticated base configuration: %v", err)
-	}
-	if err := os.WriteFile(opts.EffectiveConfig, []byte(configuration), 0o600); err != nil {
-		t.Fatalf("seed authenticated effective configuration: %v", err)
+	if err := os.WriteFile(opts.ConfigFile, []byte(configuration), 0o600); err != nil {
+		t.Fatalf("seed authenticated configuration: %v", err)
 	}
 
 	app, err := panel.New(opts)

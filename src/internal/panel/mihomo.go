@@ -190,8 +190,8 @@ func (connection trackedConnection) dimensions() map[string]string {
 }
 
 func defaultPublicIPFetcher(ipipEndpoint, ipsbEndpoint string) PublicIPFunc {
-	return func(ctx context.Context, effectiveConfig string) (NetworkInformation, error) {
-		port, err := proxyPortFromYAML(effectiveConfig)
+	return func(ctx context.Context, configYAML string) (NetworkInformation, error) {
+		port, err := proxyPortFromYAML(configYAML)
 		if err != nil {
 			return NetworkInformation{}, err
 		}

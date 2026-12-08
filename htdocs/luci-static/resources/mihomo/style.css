@@ -16,8 +16,7 @@
 .mihomo-head,
 .mihomo-toolbar,
 .mihomo-card-head,
-.mihomo-inline,
-.mihomo-override-actions {
+.mihomo-inline {
 	display: flex;
 	align-items: center;
 	gap: .55rem;
@@ -542,53 +541,6 @@
 	font-family: inherit;
 	font-size: .92em;
 	line-height: 1.5;
-}
-
-.mihomo-tabs {
-	display: flex;
-	gap: .35rem;
-	margin-bottom: .65rem;
-}
-
-.mihomo-tab.active {
-	background: var(--mihomo-accent);
-	color: #fff;
-}
-
-.mihomo-override {
-	border: 1px solid var(--mihomo-border);
-	border-radius: .55rem;
-	padding: .75rem;
-	margin-bottom: .75rem;
-	background: var(--mihomo-panel);
-}
-
-.mihomo-override.disabled { opacity: .66; }
-
-.mihomo-override .mihomo-code {
-	margin-top: .6rem;
-}
-
-.mihomo-override-name {
-	flex: 1 1 220px;
-}
-
-.mihomo-override-index {
-	min-width: 2rem;
-	font-weight: 650;
-	color: var(--mihomo-muted);
-}
-
-.mihomo-preview-status {
-	padding: .65rem .8rem;
-	border-left: 3px solid var(--mihomo-warn);
-	background: rgba(217, 119, 6, .08);
-	margin: .65rem 0;
-}
-
-.mihomo-preview-status.ready {
-	border-color: var(--mihomo-good);
-	background: rgba(22, 163, 74, .08);
 }
 
 .mihomo-log-view {

@@ -10,7 +10,7 @@ PKG_BUILD_FLAGS:=no-mips16
 PKG_BUILD_PARALLEL:=1
 
 LUCI_TITLE:=Lightweight Mihomo management panel
-LUCI_DESCRIPTION:=A lightweight LuCI panel with persistent Mihomo statistics, atomic YAML editing and ordered overrides.
+LUCI_DESCRIPTION:=A lightweight LuCI panel with persistent Mihomo statistics and atomic YAML configuration editing.
 LUCI_DEPENDS=+luci-base +ucode-mod-socket +ca-bundle $(GO_ARCH_DEPENDS)
 LUCI_MAINTAINER:=Camellia
 LUCI_URL:=https://github.com/camellia/luci-app-mihomo

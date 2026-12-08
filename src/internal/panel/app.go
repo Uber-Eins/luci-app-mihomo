@@ -36,14 +36,8 @@ func New(opts Options) (*App, error) {
 	if opts.ConfigDir == "" {
 		opts.ConfigDir = defaults.ConfigDir
 	}
-	if opts.BaseConfig == "" {
-		opts.BaseConfig = filepath.Join(opts.ConfigDir, "config.base.yaml")
-	}
-	if opts.EffectiveConfig == "" {
-		opts.EffectiveConfig = filepath.Join(opts.ConfigDir, "config.yaml")
-	}
-	if opts.OverrideDir == "" {
-		opts.OverrideDir = filepath.Join(opts.ConfigDir, "overrides")
+	if opts.ConfigFile == "" {
+		opts.ConfigFile = filepath.Join(opts.ConfigDir, "config.yaml")
 	}
 	if opts.StatsPath == "" {
 		opts.StatsPath = filepath.Join(opts.ConfigDir, "statistics.db")
@@ -153,10 +147,6 @@ func (app *App) Handler() http.Handler {
 	mux.HandleFunc("/api/logs", app.handle(http.MethodGet, app.queryLogs))
 	mux.HandleFunc("/api/config/get", app.handle(http.MethodPost, app.getConfig))
 	mux.HandleFunc("/api/config/apply", app.handle(http.MethodPost, app.applyConfig))
-	mux.HandleFunc("/api/overrides/get", app.handle(http.MethodPost, app.getOverrides))
-	mux.HandleFunc("/api/overrides/draft", app.handle(http.MethodPost, app.saveOverrideDraft))
-	mux.HandleFunc("/api/overrides/preview", app.handle(http.MethodPost, app.previewOverrides))
-	mux.HandleFunc("/api/overrides/apply", app.handle(http.MethodPost, app.applyOverrides))
 	mux.HandleFunc("/api/service/action", app.handle(http.MethodPost, app.serviceAction))
 	mux.HandleFunc("/api/public-ip", app.handle(http.MethodPost, app.publicIP))
 	mux.HandleFunc("/api/history/clear", app.handle(http.MethodPost, app.clearHistory))
@@ -320,43 +310,7 @@ func (app *App) applyConfig(response http.ResponseWriter, request *http.Request)
 	if err := decodeBody(response, request, &body); err != nil {
 		return nil, err
 	}
-	return app.configs.ApplyBase(request.Context(), body.Content, body.Revision)
-}
-
-func (app *App) getOverrides(_ http.ResponseWriter, _ *http.Request) (interface{}, error) {
-	return app.configs.Overrides()
-}
-
-func (app *App) saveOverrideDraft(response http.ResponseWriter, request *http.Request) (interface{}, error) {
-	var body struct {
-		Items    []OverrideItem `json:"items"`
-		Revision string         `json:"revision"`
-	}
-	if err := decodeBody(response, request, &body); err != nil {
-		return nil, err
-	}
-	return app.configs.SaveDraft(body.Items, body.Revision)
-}
-
-func (app *App) previewOverrides(response http.ResponseWriter, request *http.Request) (interface{}, error) {
-	var body struct {
-		Revision string `json:"revision"`
-	}
-	if err := decodeBody(response, request, &body); err != nil {
-		return nil, err
-	}
-	return app.configs.Preview(body.Revision)
-}
-
-func (app *App) applyOverrides(response http.ResponseWriter, request *http.Request) (interface{}, error) {
-	var body struct {
-		Revision string `json:"revision"`
-		Digest   string `json:"digest"`
-	}
-	if err := decodeBody(response, request, &body); err != nil {
-		return nil, err
-	}
-	return app.configs.ApplyOverrides(request.Context(), body.Revision, body.Digest)
+	return app.configs.Apply(request.Context(), body.Content, body.Revision)
 }
 
 func (app *App) serviceAction(response http.ResponseWriter, request *http.Request) (interface{}, error) {
@@ -384,7 +338,7 @@ func (app *App) publicIP(_ http.ResponseWriter, request *http.Request) (interfac
 	if err != nil {
 		return nil, err
 	}
-	information, err := app.opts.FetchPublicIP(request.Context(), configuration.Effective)
+	information, err := app.opts.FetchPublicIP(request.Context(), configuration.Content)
 	if err != nil {
 		return nil, apiError(502, "network_information_failed", "Could not query network information through Mihomo", err.Error())
 	}
@@ -454,7 +408,7 @@ func downsample(points []HistoryPoint, resolution time.Duration) []HistoryPoint 
 func proxyPortFromYAML(content string) (int, error) {
 	var configuration map[string]interface{}
 	if err := yaml.Unmarshal([]byte(content), &configuration); err != nil {
-		return 0, fmt.Errorf("parse effective configuration: %w", err)
+		return 0, fmt.Errorf("parse configuration: %w", err)
 	}
 	for _, key := range []string{"mixed-port", "port"} {
 		value, exists := configuration[key]
@@ -478,5 +432,5 @@ func proxyPortFromYAML(content string) (int, error) {
 		}
 		return 0, fmt.Errorf("%s must be a valid TCP port", key)
 	}
-	return 0, fmt.Errorf("effective configuration has neither mixed-port nor port")
+	return 0, fmt.Errorf("configuration has neither mixed-port nor port")
 }

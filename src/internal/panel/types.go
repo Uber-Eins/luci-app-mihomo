@@ -28,9 +28,7 @@ type PublicIPFunc func(context.Context, string) (NetworkInformation, error)
 
 type Options struct {
 	ConfigDir          string
-	BaseConfig         string
-	EffectiveConfig    string
-	OverrideDir        string
+	ConfigFile         string
 	StatsPath          string
 	RuntimeDir         string
 	ManagerSocket      string
@@ -53,9 +51,7 @@ type Options struct {
 func DefaultOptions() Options {
 	return Options{
 		ConfigDir:          "/etc/mihomo",
-		BaseConfig:         "/etc/mihomo/config.base.yaml",
-		EffectiveConfig:    "/etc/mihomo/config.yaml",
-		OverrideDir:        "/etc/mihomo/overrides",
+		ConfigFile:         "/etc/mihomo/config.yaml",
 		StatsPath:          "/etc/mihomo/statistics.db",
 		RuntimeDir:         "/run/mihomo",
 		ManagerSocket:      "/run/mihomo/manager.sock",
@@ -93,13 +89,6 @@ func asAPIError(err error) *APIError {
 		return target
 	}
 	return apiError(500, "internal_error", "Internal error", nil)
-}
-
-type OverrideItem struct {
-	ID      string `json:"id"`
-	Name    string `json:"name"`
-	Enabled bool   `json:"enabled"`
-	Content string `json:"content"`
 }
 
 type NetworkInformation struct {

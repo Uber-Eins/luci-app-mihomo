@@ -36,9 +36,7 @@ func main() {
 	opts := panel.DefaultOptions()
 	opts.RuntimeDir = *runtimeDir
 	opts.ConfigDir = *configDir
-	opts.BaseConfig = filepath.Join(*configDir, "config.base.yaml")
-	opts.EffectiveConfig = filepath.Join(*configDir, "config.yaml")
-	opts.OverrideDir = filepath.Join(*configDir, "overrides")
+	opts.ConfigFile = filepath.Join(*configDir, "config.yaml")
 	opts.StatsPath = filepath.Join(*configDir, "statistics.db")
 	opts.ManagerSocket = filepath.Join(*runtimeDir, "manager.sock")
 	opts.Logger = logger

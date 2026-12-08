@@ -95,14 +95,3 @@ func revision(data []byte) string {
 	sum := sha256.Sum256(data)
 	return hex.EncodeToString(sum[:])
 }
-
-func previewRevision(baseRevision, draftRevision string, effective []byte) string {
-	hash := sha256.New()
-	_, _ = hash.Write([]byte("luci-mihomo-preview-v1\x00"))
-	_, _ = hash.Write([]byte(baseRevision))
-	_, _ = hash.Write([]byte{0})
-	_, _ = hash.Write([]byte(draftRevision))
-	_, _ = hash.Write([]byte{0})
-	_, _ = hash.Write(effective)
-	return hex.EncodeToString(hash.Sum(nil))
-}
